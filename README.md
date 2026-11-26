@@ -1,8 +1,10 @@
 # StormEngine
 
-StormEngine is a research pipeline for **short-term, high-resolution weather forecasting over the Adriatic Sea**, with an initial focus on the northern Adriatic coast (Veneto, Friuli Venezia Giulia, Emilia-Romagna, Marche).
+StormEngine is a research pipeline for **short-term, high-resolution weather forecasting over the Adriatic Sea**, with an initial focus on the northern Adriatic coast.
 
 The project collects real-time observations from multiple regional weather networks, aggregates and quality-controls them against ERA5 reanalysis and HadISD station data, and uses the result to train a deep-learning downscaling model that turns sparse ground observations into dense, high-resolution forecast maps. A lightweight web demo visualizes live short-range weather forecasts on an interactive map of the upper Adriatic.
+
+![Short-range forecast map of the upper Adriatic](docs/demo_map.png)
 
 ## How it fits together
 
