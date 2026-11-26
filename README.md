@@ -4,7 +4,9 @@ StormEngine is a research pipeline for **short-term, high-resolution weather for
 
 The project collects real-time observations from multiple regional weather networks, aggregates and quality-controls them against ERA5 reanalysis and HadISD station data, and uses the result to train a deep-learning downscaling model that turns sparse ground observations into dense, high-resolution forecast maps. A lightweight web demo visualizes live short-range weather forecasts on an interactive map of the upper Adriatic.
 
-![Short-range forecast map of the upper Adriatic](docs/demo_map.png)
+<p align="center">
+  <img src="docs/demo_map.png" alt="Short-range forecast map of the upper Adriatic" width="900">
+</p>
 
 ## How it fits together
 
