@@ -31,3 +31,7 @@ Thumbs.db
 # Output plots
 **/*.png
 **/*.jpg
+
+# README images
+!docs/*.png
+!docs/*.jpg
