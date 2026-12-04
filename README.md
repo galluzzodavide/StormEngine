@@ -1,6 +1,5 @@
 <p align="center">
   <img src="docs/banner.jpg" alt="StormEngine — short-range weather forecasting over the Adriatic Sea" width="100%">
-  <br><sub>Imagery: Esri World Imagery</sub>
 </p>
 
 <p align="center">
