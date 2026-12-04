@@ -16,7 +16,6 @@
   <a href="#overview">Overview</a> ·
   <a href="#pipeline">Pipeline</a> ·
   <a href="#observation-network">Observation network</a> ·
-  <a href="#model">Model</a> ·
   <a href="#live-demo">Live demo</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#repository-layout">Repository layout</a> ·
@@ -96,24 +95,6 @@ The forecasting model follows an **encoder → processor → decoder** design.
 | **3 · Decoder** | U-Net with skip connections | Upsamples each coarse frame into a 1 km forecast map, one time step at a time. | implemented |
 
 For deployment, the trained model is designed to be exported to ONNX and served by a Rust inference backend that writes the forecasts as GeoTIFF files.
-
----
-
-<a id="live-demo"></a>
-
-## Live demo
-
-<p align="center">
-  <img src="docs/demo_map.png" alt="StormEngine web demo: interactive map of the upper Adriatic with stations, hourly forecast points and event layers" width="100%">
-</p>
-
-The demo is a Flask application (`demo/app.py`) that serves an interactive map of the upper Adriatic:
-
-- an hourly forecast slider, with the forecast points drawn over OSM, satellite or Bing basemaps;
-- thunderstorm and extreme-event layers;
-- live AIS ship tracking (`demo/ais_worker.py`), with a field to follow a ship by MMSI.
-
-The forecast overlay currently comes from a cached Open-Meteo forecast. It will be replaced by StormEngine's own forecast once the model is complete.
 
 ---
 
