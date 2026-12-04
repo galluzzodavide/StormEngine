@@ -1,120 +1,187 @@
-# StormEngine
+<p align="center">
+  <img src="docs/banner.jpg" alt="StormEngine — short-range weather forecasting over the Adriatic Sea" width="100%">
+  <br><sub>Imagery: Esri World Imagery</sub>
+</p>
 
-StormEngine is a research pipeline for **short-term, high-resolution weather forecasting over the Adriatic Sea**, with an initial focus on the northern Adriatic coast.
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/PyTorch-model-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch">
+  <img src="https://img.shields.io/badge/Flask-demo-000000?logo=flask&logoColor=white" alt="Flask">
+  <img src="https://img.shields.io/badge/Data-ERA5%20%C2%B7%20HadISD%20%C2%B7%20regional%20networks-0b1f3a" alt="Data">
+  <img src="https://img.shields.io/badge/Region-Upper%20Adriatic-257de0" alt="Region: Upper Adriatic">
+  <img src="https://img.shields.io/badge/Status-In%20progress-f2a600" alt="Status: in progress">
+</p>
 
-The project collects real-time observations from multiple regional weather networks, aggregates and quality-controls them against ERA5 reanalysis and HadISD station data, and uses the result to train a deep-learning downscaling model that turns sparse ground observations into dense, high-resolution forecast maps. A lightweight web demo visualizes live short-range weather forecasts on an interactive map of the upper Adriatic.
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#pipeline">Pipeline</a> ·
+  <a href="#observation-network">Observation network</a> ·
+  <a href="#model">Model</a> ·
+  <a href="#live-demo">Live demo</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#repository-layout">Repository layout</a> ·
+  <a href="#data-sources">Data sources</a>
+</p>
 
-![Short-range forecast map of the upper Adriatic](docs/demo_map.png)
+---
 
-## How it fits together
+<a id="overview"></a>
 
-1. **Collectors** (`ARPAE_emilia/`, `ARPAM_marche/`, `ARPAV_veneto/`, `DPC_friuli/`, `HadISD_Adriatic/`, `MeteoHub_Adriatic/`, `era5_data.py`) pull raw observation/reanalysis data from public sources and normalize it into a common CSV schema (`station_id, sensor_code, dt, value, lat, lon, ...`).
-2. **`DataAggregation/`** merges, cleans, and cross-validates those sources: co-locating station data with the nearest ERA5 grid points, running data-quality checks, and producing the aggregated datasets used for model training.
-3. **`modelML/`** implements the forecasting model itself, a three-stage pipeline that turns irregular point observations into a gridded, high-resolution forecast.
-4. **`demo/`** is a small Flask web application showing the practical use case with an overlaid short-range weather forecast.
+## Overview
 
-## Repository structure
+**StormEngine** is a research pipeline for **short-range, high-resolution weather forecasting over the Adriatic Sea**, starting from the northern Adriatic coast: Veneto, Friuli Venezia Giulia, Emilia-Romagna and Marche.
 
-```
-StormEngine/
-├── README.md
-├── era5_data.py                    ← downloads ERA5 / ERA5-Land reanalysis (Copernicus CDS)
-├── stations_map.ipynb              ← plots all collected stations on one map
-│
-├── ARPAE_emilia/                   ← ARPAE (Emilia-Romagna) real-time scraper
-│   ├── ARPAE_emilia.py
-│   └── ARPAE_coastal_latest.csv
-│
-├── ARPAM_marche/                   ← MeteoHub (Marche) real-time scraper
-│   ├── meteohub.py
-│   └── ARPAM_coastal_latest.csv
-│
-├── ARPAV_veneto/                   ← ARPAV (Veneto) real-time scraper
-│   ├── ARPAV-veneto.py
-│   └── ARPAV_latest.csv
-│
-├── DPC_friuli/                     ← Protezione Civile FVG real-time scraper
-│   ├── DPC-friuli.py
-│   └── DPC_latest.csv
-│
-├── HadISD_Adriatic/                ← HadISD (Met Office) station archive downloader
-│   ├── hadisd_adriatic.py
-│   └── adriatic_stations.csv
-│
-├── MeteoHub_Adriatic/              ← MeteoHub bulk station data + aggregation
-│   ├── adriatic_coast_stations.csv
-│   ├── adriatic_coast_stations_aggregated.csv
-│   └── aggregate_meteohub_stations.ipynb
-│
-├── DataAggregation/                ← merge, co-locate & quality-control all sources
-│   ├── DPC/                        ← merges regional network CSVs into one dataset
-│   ├── ERA5/                       ← ERA5 grid data-quality checks
-│   ├── HadISD/                     ← HadISD quality & bias analysis
-│   ├── Colocation/                 ← ERA5 x DPC station co-location
-│   └── Seasonality_ERA5/           ← seasonal analysis of ERA5 variables
-│
-├── modelML/                        ← forecasting model: Encoder → Processor → Decoder
-│   ├── 01_encoder_setconv.ipynb    ← Stage 1: SetConv encoder (sparse → gridded)
-│   ├── Processor.ipynb             ← Stage 2: spatio-temporal processor
-│   └── Decoder.ipynb               ← Stage 3: U-Net decoder (high-res forecast)
-│
-└── demo/                           ← live demo: forecast on a map
-    ├── app.py                      ← Flask server + Open-Meteo forecast proxy
-    ├── ais_worker.py               ← live AIS ship-tracking listener
-    ├── templates/                  ← HTML page
-    └── static/                     ← front-end JS (map, UI)
-```
+It collects real-time observations from regional weather networks, aggregates and quality-controls them against ERA5 reanalysis and HadISD station data, and trains a deep-learning model that turns sparse ground observations into dense, high-resolution forecast maps.
 
-### Folder details
+| Variable | ERA5 field | Role in the model |
+|---|---|---|
+| Temperature at 2 m | `t2m` (ERA5-Land) | forecast target |
+| Precipitation | `tp` (ERA5-Land) | forecast target |
+| Mean sea-level pressure | `msl` | station input |
+| Wind at 10 m and gusts | `u10`, `v10`, `i10fg` | station input |
 
-| Folder / File | Purpose |
-|---|---|
-| `ARPAE_emilia/` | Scraper (`ARPAE_emilia.py`) for real-time weather observations from **ARPAE** (Emilia-Romagna), filtered to the coastal area. Outputs `ARPAE_coastal_latest.csv`. |
-| `ARPAM_marche/` | Scraper (`meteohub.py`) for real physical station sensors from **MeteoHub** (Agenzia ItaliaMeteo + Cineca) along the Marche coast. Outputs `ARPAM_coastal_latest.csv`. |
-| `ARPAV_veneto/` | Scraper (`ARPAV-veneto.py`) for real-time station data (temperature, precipitation, humidity, wind, pressure, radiation) from **ARPAV** (Veneto), via its public JSON APIs. Outputs `ARPAV_latest.csv`. |
-| `DPC_friuli/` | Scraper (`DPC-friuli.py`) for real-time station data from the **Protezione Civile FVG** (Friuli Venezia Giulia) monitoring network. Outputs `DPC_latest.csv`. |
-| `HadISD_Adriatic/` | Downloads and processes **HadISD** (Met Office) integrated surface station data for the Adriatic region (sea-level pressure, wind, temperature) for the full year 2024, reformatted to match the ARPA station schema. |
-| `MeteoHub_Adriatic/` | Raw and aggregated station observations pulled from **MeteoHub** for the whole Adriatic coast, plus a notebook that collapses the long-format readings into one row per station with the latest value per variable. |
-| `era5_data.py` | Downloads **ERA5** and **ERA5-Land** reanalysis data (temperature, precipitation, mean sea-level pressure, wind, gusts) over the Adriatic domain from the Copernicus Climate Data Store, month by month for a full year. |
-| `DataAggregation/` | Notebooks that merge and quality-control all data sources before model training. |
-| `DataAggregation/DPC/` | Merges the regional network CSVs (DPC, ARPAE, ARPAV, ...) into a single, per-station aggregated and flagged dataset, with an accompanying data dictionary and QC plots. |
-| `DataAggregation/ERA5/` | Data-quality assessment of the monthly ERA5 grid files before they are fed to the model. |
-| `DataAggregation/HadISD/` | Full pipeline co-locating ERA5 with HadISD stations, analyzing seasonal bias, and running HadISD data-quality checks. |
-| `DataAggregation/Colocation/` | Co-locates ERA5 grid values with DPC station coordinates via bilinear interpolation, for direct model/observation comparison. |
-| `DataAggregation/Seasonality_ERA5/` | Seasonal analysis of ERA5 reanalysis variables over the full year. |
-| `modelML/` | The forecasting model, split into three stages: **Encoder** (SetConv — converts sparse station data into a gridded representation), **Processor** (spatio-temporal model consuming the gridded representation), and **Decoder** (U-Net — upsamples coarse predictions into 1 km-resolution forecast maps). |
-| `demo/` | Flask web app (`app.py`) serving an interactive map (`templates/`, `static/`) with live AIS ship tracking (`ais_worker.py`) and a cached Open-Meteo forecast overlay for the upper Adriatic. |
-| `stations_map.ipynb` | Notebook that plots all collected weather stations from every network on an interactive map for a quick visual sanity check of spatial coverage. |
+> [!NOTE]
+> **Goal.** Reanalysis grids such as ERA5 (0.25°, about 25 km) are too coarse for local coastal weather. StormEngine uses the few hundred stations along the coast to produce forecast maps at 1 km resolution for the next hours.
 
-## Data sources
+---
 
-- [ARPAE Emilia-Romagna](https://dati-simc.arpae.it/) — real-time meteo observations
-- [ARPAV Veneto](https://api.arpa.veneto.it/) — real-time meteo observations
-- [Protezione Civile FVG](https://monitor.protezionecivile.fvg.it/) — real-time meteo observations
-- [MeteoHub (ItaliaMeteo / Cineca)](https://meteohub.agenziaitaliameteo.it/) — real physical station sensors
-- [HadISD](https://www.metoffice.gov.uk/hadobs/hadisd/) (Met Office) — integrated surface station archive
-- [ERA5 / ERA5-Land](https://cds.climate.copernicus.eu/) (Copernicus Climate Data Store) — atmospheric reanalysis
-- [Open-Meteo](https://open-meteo.com/) — forecast overlay used in the demo
+<a id="pipeline"></a>
 
-## Getting started
+## Pipeline
 
-The scrapers and notebooks depend on standard scientific Python packages: `pandas`, `numpy`, `xarray`, `requests`, `cdsapi`, `folium`, `torch`, and `flask`. Install what you need for the part of the pipeline you're running, e.g.:
+<p align="center">
+  <img src="docs/pipeline.png" alt="StormEngine pipeline: observation sources, aggregation and quality control, SetConv encoder, processor, U-Net decoder, live demo" width="100%">
+</p>
+
+| Step | What happens | Folder |
+|---|---|---|
+| **Collect** | Scrapers and downloaders pull raw observations and reanalysis from public sources and normalise them into one CSV schema (`station_id, sensor_code, dt, value, lat, lon, ...`). | collectors, `era5_data.py` |
+| **Aggregate and check** | Sources are merged, co-located with the nearest ERA5 grid points and quality-controlled, producing the datasets used for training. | `DataAggregation/` |
+| **Forecast** | A three-stage model turns irregular point observations into a gridded, high-resolution forecast. | `modelML/` |
+| **Show** | A Flask web app displays short-range forecasts on an interactive map of the upper Adriatic. | `demo/` |
+
+---
+
+<a id="observation-network"></a>
+
+## Observation network
+
+<p align="center">
+  <img src="docs/station_network.png" alt="Map of the 752 regional stations by network and the 151 HadISD stations over the Adriatic, with the ERA5 domain" width="80%">
+</p>
+
+| Network | Stations | Coverage | Access |
+|---|--:|---|---|
+| Protezione Civile FVG | 249 | Friuli Venezia Giulia | real-time scraper |
+| ARPAV | 223 | Veneto | real-time, public JSON APIs |
+| ARPAE | 158 | Emilia-Romagna, coastal area | real-time scraper |
+| MeteoHub (ItaliaMeteo / Cineca) | 122 | Marche coast | real-time, credentials required |
+| HadISD (Met Office) | 151 | whole Adriatic basin | station archive, 2024 |
+| ERA5 / ERA5-Land | 0.25° grid | 39–46.5° N, 12–20° E | reanalysis, Copernicus CDS |
+
+The 752 regional stations are merged into a single, flagged dataset. HadISD stations are co-located with the ERA5 grid to measure the reanalysis bias station by station before training.
+
+---
+
+<a id="model"></a>
+
+## Model
+
+The forecasting model follows an **encoder → processor → decoder** design.
+
+| Stage | Architecture | What it does | Status |
+|---|---|---|---|
+| **1 · Encoder** | SetConv: point-wise MLP, Gaussian pooling, convolutional grid decoder | Converts sparse, irregular station observations into a gridded representation. Pre-trained on ERA5: pressure and wind sampled at 20 fixed station locations are used to reconstruct the ERA5-Land temperature and precipitation fields. | pre-trained on ERA5; fine-tuning on DPC FVG stations next |
+| **2 · Processor** | spatio-temporal model on the coarse grid | Steps the gridded state forward in time, up to 48 hourly frames. | in progress |
+| **3 · Decoder** | U-Net with skip connections | Upsamples each coarse frame into a 1 km forecast map, one time step at a time. | implemented |
+
+For deployment, the trained model is designed to be exported to ONNX and served by a Rust inference backend that writes the forecasts as GeoTIFF files.
+
+---
+
+<a id="live-demo"></a>
+
+## Live demo
+
+<p align="center">
+  <img src="docs/demo_map.png" alt="StormEngine web demo: interactive map of the upper Adriatic with stations, hourly forecast points and event layers" width="100%">
+</p>
+
+The demo is a Flask application (`demo/app.py`) that serves an interactive map of the upper Adriatic:
+
+- an hourly forecast slider, with the forecast points drawn over OSM, satellite or Bing basemaps;
+- thunderstorm and extreme-event layers;
+- live AIS ship tracking (`demo/ais_worker.py`), with a field to follow a ship by MMSI.
+
+The forecast overlay currently comes from a cached Open-Meteo forecast. It will be replaced by StormEngine's own forecast once the model is complete.
+
+---
+
+<a id="quick-start"></a>
+
+## Quick start
 
 ```bash
+# 1. install the packages for the part of the pipeline you need
 pip install pandas numpy xarray requests cdsapi folium torch flask websockets
-```
 
-Each collector script can be run standalone, e.g.:
-
-```bash
+# 2. run a collector on its own, e.g. ARPAV Veneto
 python ARPAV_veneto/ARPAV-veneto.py
-```
 
-To run the live demo:
-
-```bash
+# 3. start the live demo
 cd demo
 python app.py
 ```
 
-> **Note:** `era5_data.py` requires valid Copernicus CDS credentials, and `ARPAM_marche/meteohub.py` requires MeteoHub credentials set as environment variables (`MH_USERNAME`, `MH_PASSWORD`) — see the script header for details.
+> [!IMPORTANT]
+> `era5_data.py` needs valid Copernicus CDS credentials. `ARPAM_marche/meteohub.py` needs MeteoHub credentials set as environment variables (`MH_USERNAME`, `MH_PASSWORD`); see the script header for details.
+
+---
+
+<a id="repository-layout"></a>
+
+## Repository layout
+
+```
+ARPAE_emilia/            # ARPAE (Emilia-Romagna) real-time scraper → ARPAE_coastal_latest.csv
+ARPAM_marche/            # MeteoHub (Marche) real-time scraper → ARPAM_coastal_latest.csv
+ARPAV_veneto/            # ARPAV (Veneto) real-time scraper → ARPAV_latest.csv
+DataAggregation/         # merge, co-locate and quality-control all sources
+  Colocation/            # ERA5 × DPC station co-location (bilinear interpolation)
+  DPC/                   # regional networks merged into one flagged dataset, QC plots
+  ERA5/                  # ERA5 grid data-quality checks
+  HadISD/                # HadISD × ERA5 co-location, bias and quality analysis
+  Seasonality_ERA5/      # seasonal analysis of ERA5 variables
+demo/                    # live demo: Flask server, AIS listener, map front-end
+docs/                    # README images
+DPC_friuli/              # Protezione Civile FVG real-time scraper → DPC_latest.csv
+HadISD_Adriatic/         # HadISD (Met Office) station archive downloader
+MeteoHub_Adriatic/       # MeteoHub bulk station data and aggregation notebook
+modelML/                 # forecasting model
+  01_encoder_setconv.ipynb   # Stage 1: SetConv encoder (sparse → grid)
+  Processor.ipynb            # Stage 2: spatio-temporal processor
+  Decoder.ipynb              # Stage 3: U-Net decoder (1 km forecast)
+era5_data.py             # downloads ERA5 / ERA5-Land reanalysis (Copernicus CDS)
+README.md
+stations_map.ipynb       # plots all collected stations on one map
+```
+
+---
+
+<a id="data-sources"></a>
+
+## Data sources
+
+| Source | Provider | Used for |
+|---|---|---|
+| [ARPAE Emilia-Romagna](https://dati-simc.arpae.it/) | ARPAE | real-time observations |
+| [ARPAV Veneto](https://api.arpa.veneto.it/) | ARPAV | real-time observations |
+| [Protezione Civile FVG](https://monitor.protezionecivile.fvg.it/) | Regione FVG | real-time observations |
+| [MeteoHub](https://meteohub.agenziaitaliameteo.it/) | Agenzia ItaliaMeteo, Cineca | real-time station sensors |
+| [HadISD](https://www.metoffice.gov.uk/hadobs/hadisd/) | Met Office | station archive and bias analysis |
+| [ERA5 / ERA5-Land](https://cds.climate.copernicus.eu/) | Copernicus Climate Data Store | reanalysis, pre-training targets |
+| [Open-Meteo](https://open-meteo.com/) | Open-Meteo | forecast overlay in the demo |
+
+## Contact
+
+**Davide Galluzzo** — [LinkedIn](https://www.linkedin.com/in/davide-galluzzo-91a0b5205/) · [GitHub](https://github.com/galluzzodavide)
